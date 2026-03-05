@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Air Drawing - Gesture Recognition</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0c0c0c 0%, #1a1a2e 50%, #16213e 100%);
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        /* Video container */
+        #video-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        #video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0.3;
+            transform: scaleX(-1); /* Mirror the video */
+        }
+
+        /* Canvas overlay for drawing */
+        #canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            cursor: none;
+            background: transparent;
+        }
+
+        /* UI Controls */
+        .ui-panel {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 3;
+            background: rgba(0, 0, 0, 0.8);
+            border-radius: 15px;
+            padding: 20px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 0, 0.3);
+        }
+
+        .status {
+            color: #ffff00;
+            font-size: 14px;
+            margin-bottom: 10px;
+            text-shadow: 0 0 10px rgba(255, 255, 0, 0.5);
+        }
+
+        .gesture-info {
+            color: #ffffff;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+
+        .page-indicator {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 3;
+            background: rgba(0, 0, 0, 0.8);
+            color: #ffff00;
+            padding: 10px 20px;
+            border-radius: 25px;
+            font-size: 16px;
+            text-shadow: 0 0 10px rgba(255, 255, 0, 0.5);
+            border: 1px solid rgba(255, 255, 0, 0.3);
+        }
+
+        /* Cursor feedback */
+        .cursor-feedback {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: rgba(255, 255, 0, 0.8);
+            box-shadow: 0 0 20px rgba(255, 255, 0, 0.8);
+            z-index: 4;
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            display: none;
+        }
+
+        .cursor-feedback.draw {
+            background: rgba(255, 255, 0, 1);
+            animation: pulse 0.3s ease-in-out infinite alternate;
+        }
+
+        .cursor-feedback.erase {
+            background: rgba(255, 100, 100, 1);
+            box-shadow: 0 0 20px rgba(255, 100, 100, 0.8);
+        }
+
+        .cursor-feedback.drag {
+            background: rgba(100, 255, 100, 1);
+            box-shadow: 0 0 20px rgba(100, 255, 100, 0.8);
+        }
+
+        @keyframes pulse {
+            0% { transform: translate(-50%, -50%) scale(1); }
+            100% { transform: translate(-50%, -50%) scale(1.3); }
+        }
+
+        /* Permission screen styles */
+        .permission-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #0c0c0c 0%, #1a1a2e 50%, #16213e 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+
+        .permission-content {
+            text-align: center;
+            color: white;
+            max-width: 500px;
+            padding: 40px;
+            background: rgba(0, 0, 0, 0.8);
+            border-radius: 20px;
+            border: 2px solid rgba(255, 255, 0, 0.3);
+            backdrop-filter: blur(10px);
+        }
+
+        .permission-content h1 {
+            font-size: 2.5em;
+            margin-bottom: 20px;
+            color: #ffff00;
+            text-shadow: 0 0 20px rgba(255, 255, 0, 0.5);
+        }
+
+        .permission-icon {
+            font-size: 4em;
+            margin: 20px 0;
+        }
+
+        .permission-content h2 {
+            font-size: 1.8em;
+            margin-bottom: 15px;
+            color: #ffffff;
+        }
+
+        .permission-content p {
+            font-size: 1.1em;
+            margin-bottom: 25px;
+            color: #cccccc;
+            line-height: 1.6;
+        }
+
+        .permission-features {
+            text-align: left;
+            margin: 25px 0;
+        }
+
+        .feature {
+            margin: 10px 0;
+            padding: 8px 0;
+            color: #ffffff;
+            font-size: 1em;
+        }
+
+        .permission-buttons {
+            margin-top: 30px;
+        }
+
+        .allow-btn, .deny-btn {
+            padding: 15px 30px;
+            margin: 0 10px;
+            font-size: 1.1em;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: bold;
+        }
+
+        .allow-btn {
+            background: linear-gradient(135deg, #ffff00, #ffcc00);
+            color: #000000;
+        }
+
+        .allow-btn:hover {
+            background: linear-gradient(135deg, #ffcc00, #ff9900);
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(255, 255, 0, 0.4);
+        }
+
+        .deny-btn {
+            background: rgba(255, 255, 255, 0.1);
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .deny-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+        }
+
+        /* Error message styles */
+        .error-message {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 0, 0, 0.9);
+            color: white;
+            padding: 20px 30px;
+            border-radius: 10px;
+            text-align: center;
+            z-index: 11;
+            max-width: 400px;
+        }
+
+        .error-message h3 {
+            margin-bottom: 10px;
+        }
+
+        .error-message button {
+            margin-top: 15px;
+            padding: 10px 20px;
+            background: white;
+            color: #ff0000;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 5;
+            color: #ffff00;
+            font-size: 18px;
+            text-align: center;
+            text-shadow: 0 0 20px rgba(255, 255, 0, 0.8);
+        }
+
+        .loading-spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid rgba(255, 255, 0, 0.3);
+            border-top: 3px solid #ffff00;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Button styles */
+        .control-button {
+            background: rgba(255, 255, 0, 0.2);
+            border: 1px solid rgba(255, 255, 0, 0.5);
+            color: #ffff00;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 12px;
+            margin-top: 10px;
+            transition: all 0.3s ease;
+        }
+
+        .control-button:hover {
+            background: rgba(255, 255, 0, 0.3);
+            box-shadow: 0 0 10px rgba(255, 255, 0, 0.3);
+        }
+    </style>
+</head>
+<body>
+    <!-- Permission request screen -->
+    <div id="permission-screen" class="permission-screen">
+        <div class="permission-content">
+            <h1>🎨 Air Drawing System</h1>
+            <div class="permission-icon">📹</div>
+            <h2>Camera Access Required</h2>
+            <p>This application needs access to your camera to detect hand gestures for air drawing.</p>
+            <div class="permission-features">
+                <div class="feature">👆 Point index finger to draw neon strokes</div>
+                <div class="feature">👍 Show thumb only to go to previous page</div>
+                <div class="feature">🤙 Show pinky only to go to next page</div>
+                <div class="feature">🔒 Your camera data stays in your browser</div>
+            </div>
+            <div class="permission-buttons">
+                <button id="allow-camera" class="allow-btn">Allow Camera Access</button>
+                <button id="deny-camera" class="deny-btn">Not Now</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading screen -->
+    <div id="loading" class="loading" style="display: none;">
+        <div class="loading-spinner"></div>
+        <div>Initializing Camera & Hand Detection...</div>
+    </div>
+
+    <!-- Video feed -->
+    <div id="video-container">
+        <video id="video" autoplay muted playsinline></video>
+    </div>
+
+    <!-- Drawing canvas -->
+    <canvas id="canvas"></canvas>
+
+    <!-- Cursor feedback -->
+    <div id="cursor" class="cursor-feedback"></div>
+
+    <!-- UI Panel -->
+    <div class="ui-panel">
+        <div id="status" class="status">Ready</div>
+        <div class="gesture-info">
+            <strong>Gestures:</strong><br>
+            👆 Index finger only: Draw<br>
+            ✌️ Two fingers: Erase<br>
+            ✊ Fist: Drag canvas<br>
+            👍 Thumb only: Previous page<br>
+            🤙 Pinky only: Next page
+        </div>
+        <button id="clearBtn" class="control-button">Clear Canvas</button>
+    </div>
+
+    <!-- Page indicator -->
+    <div id="pageIndicator" class="page-indicator">Page 1</div>
+
+    <!-- MediaPipe Hands from official CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    
+    <script>
+        class AirDrawingSystem {
+            constructor() {
+                // Core elements
+                this.video = document.getElementById('video');
+                this.canvas = document.getElementById('canvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.cursor = document.getElementById('cursor');
+                this.status = document.getElementById('status');
+                this.pageIndicator = document.getElementById('pageIndicator');
+                this.loading = document.getElementById('loading');
+                this.permissionScreen = document.getElementById('permission-screen');
+
+                // Drawing state
+                this.isDrawing = false;
+                this.isErasing = false;
+                this.isDragging = false;
+                this.lastPoint = null;
+                this.currentGesture = 'none';
+
+                // Page management
+                this.currentPage = 1;
+                this.pages = new Map(); // Store canvas data for each page
+                this.pages.set(1, null); // Initialize first page
+
+                // Gesture detection
+                this.hands = null;
+                this.camera = null;
+                this.cameraPermissionGranted = false;
+
+                // Swipe detection
+                this.swipeStartX = null;
+                this.swipeStartTime = null;
+                this.swipeThreshold = 100; // pixels
+                this.swipeTimeThreshold = 300; // milliseconds
+
+                // Performance optimization
+                this.lastGestureTime = 0;
+                this.gestureDebounce = 50; // milliseconds
+
+                this.setupPermissionHandlers();
+            }
+
+            setupPermissionHandlers() {
+                const allowBtn = document.getElementById('allow-camera');
+                const denyBtn = document.getElementById('deny-camera');
+
+                allowBtn.addEventListener('click', () => {
+                    this.requestCameraPermission();
+                });
+
+                denyBtn.addEventListener('click', () => {
+                    this.showError('Camera access is required for air drawing functionality.');
+                });
+            }
+
+            async requestCameraPermission() {
+                this.showLoading();
+                
+                try {
+                    // Request camera permission
+                    const stream = await navigator.mediaDevices.getUserMedia({
+                        video: {
+                            width: { ideal: 1280 },
+                            height: { ideal: 720 },
+                            facingMode: 'user'
+                        }
+                    });
+
+                    this.cameraPermissionGranted = true;
+                    this.video.srcObject = stream;
+                    
+                    // Wait for video to load
+                    await new Promise((resolve) => {
+                        this.video.onloadedmetadata = () => resolve();
+                    });
+
+                    // Initialize the rest of the system
+                    await this.initializeSystem();
+
+                } catch (error) {
+                    console.error('Camera access denied or failed:', error);
+                    this.hideLoading();
+                    
+                    if (error.name === 'NotAllowedError') {
+                        this.showError('Camera access was denied. Please allow camera access and refresh the page.');
+                    } else if (error.name === 'NotFoundError') {
+                        this.showError('No camera found on your device.');
+                    } else {
+                        this.showError('Failed to access camera. Please check your camera settings and try again.');
+                    }
+                }
+            }
+
+            async initializeSystem() {
+                try {
+                    console.log('Starting system initialization...');
+                    
+                    // Add a small delay to ensure video is ready
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                    
+                    await this.setupHandDetection();
+                    this.setupCanvas();
+                    this.setupEventListeners();
+                    this.startDetection();
+                    this.hidePermissionScreen();
+                    this.hideLoading();
+                    
+                    console.log('System initialized successfully');
+                    this.status.textContent = 'Ready - Show your hand to start';
+                    
+                } catch (error) {
+                    console.error('System initialization failed:', error);
+                    this.showError('Failed to initialize hand detection. This might be due to browser compatibility. Please try using Chrome or Edge.');
+                }
+            }
+
+            showLoading() {
+                this.permissionScreen.style.display = 'none';
+                this.loading.style.display = 'block';
+            }
+
+            hideLoading() {
+                this.loading.style.display = 'none';
+            }
+
+            hidePermissionScreen() {
+                this.permissionScreen.style.display = 'none';
+            }
+
+            showError(message) {
+                console.error('Error shown to user:', message);
+                
+                // Remove any existing error messages
+                const existingError = document.querySelector('.error-message');
+                if (existingError) {
+                    existingError.remove();
+                }
+
+                // Create new error message
+                const errorDiv = document.createElement('div');
+                errorDiv.className = 'error-message';
+                errorDiv.innerHTML = `
+                    <h3>Error</h3>
+                    <p>${message}</p>
+                    <button onclick="location.reload()">Retry</button>
+                    <button onclick="document.querySelector('.error-message').remove(); document.getElementById('permission-screen').style.display='flex';" style="margin-left: 10px; background: #666;">Back</button>
+                `;
+                
+                document.body.appendChild(errorDiv);
+
+                // Show permission screen again
+                this.permissionScreen.style.display = 'flex';
+                this.hideLoading();
+            }
+
+            async setupHandDetection() {
+                try {
+                    // Initialize MediaPipe Hands
+                    this.hands = new Hands({
+                        locateFile: (file) => {
+                            return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+                        }
+                    });
+
+                    this.hands.setOptions({
+                        maxNumHands: 1,
+                        modelComplexity: 1,
+                        minDetectionConfidence: 0.7,
+                        minTrackingConfidence: 0.5
+                    });
+
+                    this.hands.onResults((results) => {
+                        this.processHandResults(results);
+                    });
+
+                    // Setup camera for MediaPipe
+                    this.camera = new Camera(this.video, {
+                        onFrame: async () => {
+                            await this.hands.send({ image: this.video });
+                        },
+                        width: 1280,
+                        height: 720
+                    });
+
+                    console.log('Hand detection initialized successfully');
+                    
+                } catch (error) {
+                    console.error('Failed to setup hand detection:', error);
+                    throw error;
+                }
+            }
+
+            setupCanvas() {
+                this.resizeCanvas();
+                window.addEventListener('resize', () => this.resizeCanvas());
+
+                // Set up canvas drawing properties
+                this.ctx.lineCap = 'round';
+                this.ctx.lineJoin = 'round';
+                this.ctx.globalCompositeOperation = 'source-over';
+            }
+
+            resizeCanvas() {
+                this.canvas.width = window.innerWidth;
+                this.canvas.height = window.innerHeight;
+                this.restoreCurrentPage();
+            }
+
+            setupEventListeners() {
+                document.getElementById('clearBtn').addEventListener('click', () => {
+                    this.clearCanvas();
+                });
+
+                // Keyboard shortcuts
+                document.addEventListener('keydown', (e) => {
+                    switch (e.key) {
+                        case 'c':
+                        case 'C':
+                            this.clearCanvas();
+                            break;
+                        case 'ArrowLeft':
+                            this.previousPage();
+                            break;
+                        case 'ArrowRight':
+                            this.nextPage();
+                            break;
+                    }
+                });
+            }
+
+            processHandResults(results) {
+                const now = Date.now();
+                if (now - this.lastGestureTime < this.gestureDebounce) return;
+                this.lastGestureTime = now;
+
+                if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                    const landmarks = results.multiHandLandmarks[0];
+                    const gesture = this.recognizeGesture(landmarks);
+                    
+                    this.handleGesture(gesture, landmarks);
+                    this.updateCursor(landmarks);
+                } else {
+                    this.handleNoHand();
+                }
+            }
+
+            recognizeGesture(landmarks) {
+                // Convert normalized coordinates to screen coordinates
+                const points = landmarks.map(point => ({
+                    x: (1 - point.x) * this.canvas.width, // Mirror X coordinate
+                    y: point.y * this.canvas.height
+                }));
+
+                // Key finger tip and joint positions
+                const thumbTip = points[4];
+                const thumbIp = points[3];
+                const thumbMcp = points[2];
+                
+                const indexTip = points[8];
+                const indexPip = points[6];
+                const indexMcp = points[5];
+                
+                const middleTip = points[12];
+                const middlePip = points[10];
+                
+                const ringTip = points[16];
+                const ringPip = points[14];
+                
+                const pinkyTip = points[20];
+                const pinkyPip = points[18];
+                const pinkyMcp = points[17];
+
+                const wrist = points[0];
+
+                // Check if fingers are extended (tip higher than pip joint)
+                const thumbUp = this.isThumbExtended(thumbTip, thumbIp, thumbMcp, wrist);
+                const indexUp = indexTip.y < indexPip.y;
+                const middleUp = middleTip.y < middlePip.y;
+                const ringUp = ringTip.y < ringPip.y;
+                const pinkyUp = pinkyTip.y < pinkyPip.y;
+
+                // ✅ UPDATED GESTURE LOGIC:
+                
+                // 1. INDEX FINGER ONLY: Only index finger extended = DRAW
+                if (indexUp && !thumbUp && !middleUp && !ringUp && !pinkyUp) {
+                    return { type: 'draw', point: indexTip };
+                }
+
+                // 2. THUMB ONLY: Only thumb extended = PREVIOUS PAGE
+                if (thumbUp && !indexUp && !middleUp && !ringUp && !pinkyUp) {
+                    return { type: 'previous_page', point: thumbTip };
+                }
+
+                // 3. PINKY ONLY: Only little finger extended = NEXT PAGE  
+                if (pinkyUp && !thumbUp && !indexUp && !middleUp && !ringUp) {
+                    return { type: 'next_page', point: pinkyTip };
+                }
+
+                // 4. TWO FINGERS UP: Index + Middle for erasing
+                if (indexUp && middleUp && !ringUp && !pinkyUp && !thumbUp) {
+                    return { type: 'erase', point: indexTip };
+                }
+
+                // 5. CLOSED FIST: No fingers extended = DRAG
+                if (!thumbUp && !indexUp && !middleUp && !ringUp && !pinkyUp) {
+                    return { type: 'drag', point: wrist };
+                }
+
+                return { type: 'none' };
+            }
+
+            // Helper function to calculate distance between two points
+            calculateDistance(point1, point2) {
+                const dx = point1.x - point2.x;
+                const dy = point1.y - point2.y;
+                return Math.sqrt(dx * dx + dy * dy);
+            }
+
+            // Helper function to determine if thumb is extended
+            isThumbExtended(thumbTip, thumbIp, thumbMcp, wrist) {
+                // For thumb, we check if it's extended horizontally away from the hand
+                // Compare thumb tip position relative to thumb base and wrist
+                const thumbBaseToWrist = this.calculateDistance(thumbMcp, wrist);
+                const thumbTipToWrist = this.calculateDistance(thumbTip, wrist);
+                
+                // Thumb is extended if tip is further from wrist than the base joint
+                return thumbTipToWrist > thumbBaseToWrist * 1.1;
+            }
+
+            detectSwipe(currentPoint) {
+                const now = Date.now();
+
+                if (this.swipeStartX === null) {
+                    this.swipeStartX = currentPoint.x;
+                    this.swipeStartTime = now;
+                    return { type: 'palm', point: currentPoint };
+                }
+
+                const deltaX = currentPoint.x - this.swipeStartX;
+                const deltaTime = now - this.swipeStartTime;
+
+                // Reset if too much time has passed
+                if (deltaTime > this.swipeTimeThreshold * 2) {
+                    this.swipeStartX = currentPoint.x;
+                    this.swipeStartTime = now;
+                    return { type: 'palm', point: currentPoint };
+                }
+
+                // Check for swipe completion
+                if (Math.abs(deltaX) > this.swipeThreshold && deltaTime < this.swipeTimeThreshold) {
+                    this.swipeStartX = null;
+                    this.swipeStartTime = null;
+
+                    if (deltaX > 0) {
+                        return { type: 'swipe_right', point: currentPoint };
+                    } else {
+                        return { type: 'swipe_left', point: currentPoint };
+                    }
+                }
+
+                return { type: 'palm', point: currentPoint };
+            }
+
+            handleGesture(gesture, landmarks) {
+                this.currentGesture = gesture.type;
+
+                switch (gesture.type) {
+                    case 'draw':
+                        this.handleDraw(gesture.point);
+                        this.status.textContent = 'Drawing (Index Finger)';
+                        break;
+                    case 'erase':
+                        this.handleErase(gesture.point);
+                        this.status.textContent = 'Erasing';
+                        break;
+                    case 'drag':
+                        this.handleDrag(gesture.point);
+                        this.status.textContent = 'Dragging';
+                        break;
+                    case 'next_page':
+                        this.nextPage();
+                        this.status.textContent = 'Next Page (Pinky)';
+                        // Add small delay to prevent rapid page switching
+                        setTimeout(() => {
+                            if (this.currentGesture === 'next_page') {
+                                this.currentGesture = 'none';
+                            }
+                        }, 500);
+                        break;
+                    case 'previous_page':
+                        this.previousPage();
+                        this.status.textContent = 'Previous Page (Thumb)';
+                        // Add small delay to prevent rapid page switching
+                        setTimeout(() => {
+                            if (this.currentGesture === 'previous_page') {
+                                this.currentGesture = 'none';
+                            }
+                        }, 500);
+                        break;
+                    default:
+                        this.isDrawing = false;
+                        this.isErasing = false;
+                        this.isDragging = false;
+                        this.status.textContent = 'Ready';
+                        break;
+                }
+            }
+
+            handleDraw(point) {
+                if (!this.isDrawing) {
+                    this.isDrawing = true;
+                    this.lastPoint = point;
+                    return;
+                }
+
+                // Draw neon yellow stroke
+                this.ctx.globalCompositeOperation = 'source-over';
+                this.ctx.strokeStyle = '#ffff00';
+                this.ctx.lineWidth = 5;
+                this.ctx.shadowColor = '#ffff00';
+                this.ctx.shadowBlur = 10;
+
+                this.ctx.beginPath();
+                this.ctx.moveTo(this.lastPoint.x, this.lastPoint.y);
+                this.ctx.lineTo(point.x, point.y);
+                this.ctx.stroke();
+
+                this.lastPoint = point;
+            }
+
+            handleErase(point) {
+                if (!this.isErasing) {
+                    this.isErasing = true;
+                    this.lastPoint = point;
+                    return;
+                }
+
+                // Erase with destination-out composite operation
+                this.ctx.globalCompositeOperation = 'destination-out';
+                this.ctx.lineWidth = 20;
+                this.ctx.shadowBlur = 0;
+
+                this.ctx.beginPath();
+                this.ctx.moveTo(this.lastPoint.x, this.lastPoint.y);
+                this.ctx.lineTo(point.x, point.y);
+                this.ctx.stroke();
+
+                this.lastPoint = point;
+            }
+
+            handleDrag(point) {
+                if (!this.isDragging) {
+                    this.isDragging = true;
+                    this.lastPoint = point;
+                    return;
+                }
+
+                // Calculate drag offset
+                const deltaX = point.x - this.lastPoint.x;
+                const deltaY = point.y - this.lastPoint.y;
+
+                // Save current canvas
+                const imageData = this.ctx.getImageData(0, 0, this.canvas.width, this.canvas.height);
+                
+                // Clear canvas
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                // Redraw with offset
+                this.ctx.putImageData(imageData, deltaX, deltaY);
+
+                this.lastPoint = point;
+            }
+
+            handleNoHand() {
+                this.isDrawing = false;
+                this.isErasing = false;
+                this.isDragging = false;
+                this.swipeStartX = null;
+                this.swipeStartTime = null;
+                this.currentGesture = 'none';
+                this.cursor.style.display = 'none';
+                this.status.textContent = 'No hand detected';
+            }
+
+            updateCursor(landmarks) {
+                if (landmarks && landmarks.length > 0) {
+                    // Use index finger tip for cursor position
+                    const indexTip = landmarks[8];
+                    const x = (1 - indexTip.x) * window.innerWidth; // Mirror X
+                    const y = indexTip.y * window.innerHeight;
+
+                    this.cursor.style.left = x + 'px';
+                    this.cursor.style.top = y + 'px';
+                    this.cursor.style.display = 'block';
+
+                    // Update cursor appearance based on gesture
+                    this.cursor.className = 'cursor-feedback';
+                    if (this.currentGesture === 'draw') {
+                        this.cursor.classList.add('draw');
+                    } else if (this.currentGesture === 'erase') {
+                        this.cursor.classList.add('erase');
+                    } else if (this.currentGesture === 'drag') {
+                        this.cursor.classList.add('drag');
+                    }
+                }
+            }
+
+            // Page management methods
+            saveCurrentPage() {
+                const imageData = this.ctx.getImageData(0, 0, this.canvas.width, this.canvas.height);
+                this.pages.set(this.currentPage, imageData);
+            }
+
+            restoreCurrentPage() {
+                const pageData = this.pages.get(this.currentPage);
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                if (pageData) {
+                    this.ctx.putImageData(pageData, 0, 0);
+                }
+            }
+
+            nextPage() {
+                this.saveCurrentPage();
+                this.currentPage++;
+                
+                if (!this.pages.has(this.currentPage)) {
+                    this.pages.set(this.currentPage, null);
+                }
+                
+                this.restoreCurrentPage();
+                this.updatePageIndicator();
+            }
+
+            previousPage() {
+                if (this.currentPage > 1) {
+                    this.saveCurrentPage();
+                    this.currentPage--;
+                    this.restoreCurrentPage();
+                    this.updatePageIndicator();
+                }
+            }
+
+            updatePageIndicator() {
+                this.pageIndicator.textContent = `Page ${this.currentPage}`;
+            }
+
+            clearCanvas() {
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                this.pages.set(this.currentPage, null);
+            }
+
+            startDetection() {
+                try {
+                    console.log('Starting camera detection...');
+                    this.camera.start();
+                } catch (error) {
+                    console.error('Failed to start camera:', error);
+                    this.showError('Failed to start camera detection. Please refresh and try again.');
+                }
+            }
+
+            hideLoading() {
+                this.loading.style.display = 'none';
+            }
+        }
+
+        // Initialize the system when page loads
+        window.addEventListener('load', () => {
+            new AirDrawingSystem();
+        });
+    </script>
+</body>
+</html>
